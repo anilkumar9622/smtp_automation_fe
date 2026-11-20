@@ -153,6 +153,7 @@ import usePropertyOptions from "../hooks/usePropertyOptions";
 import NotesEditorModal from "./NotesEditorModal";
 import { isEmptyNote } from "../app-constant/notesHtml";
 import { normalizeTemplateFonts } from "../app-constant/templateFonts";
+import { addBookingFieldRows } from "../app-constant/bookingFieldRows";
 
 const { Header, Content, Sider } = Layout;
 const { TextArea } = Input;
@@ -261,7 +262,9 @@ const ModernEmailEditor: React.FC = () => {
     const notes = readNotesFromHtml(currentTemplate.html);
     notesTextRef.current = notes;
     setNotesText(notes);
-    setEditHtml(currentTemplate.html);
+    // Adds rows for the PDF booking fields (Reservation Status, No. of
+    // Rooms, ...) this template doesn't have yet; they're saved with it.
+    setEditHtml(addBookingFieldRows(currentTemplate.html));
   }, [currentTemplate]);
 
   // NOTES block — rich text entered from the side panel (not editable in the
