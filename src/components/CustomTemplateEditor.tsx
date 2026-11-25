@@ -264,7 +264,7 @@ const ModernEmailEditor: React.FC = () => {
     setNotesText(notes);
     // Adds rows for the PDF booking fields (Reservation Status, No. of
     // Rooms, ...) this template doesn't have yet; they're saved with it.
-    setEditHtml(addBookingFieldRows(currentTemplate.html));
+    setEditHtml(addBookingFieldRows(currentTemplate.html, currentTemplate.property_code));
   }, [currentTemplate]);
 
   // NOTES block — rich text entered from the side panel (not editable in the

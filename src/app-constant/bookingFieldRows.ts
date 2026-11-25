@@ -85,12 +85,45 @@ export function insertBookingRows(html: string): string {
   return out;
 }
 
-export function addBookingFieldRows(html: string): string {
+// Rows only some properties show, each inserted right after the row holding
+// its `after` tag (cloned from it). The Leela Ambience Gurgaon (KIDEL1)
+// shows the email's recipient address as "Email Id" after Contact Number.
+// Keep in sync with PROPERTY_EXTRA_ROWS / insertPropertyRows in the
+// backend's smtp.controller.ts.
+export const PROPERTY_EXTRA_ROWS: Record<string, { after: string; tag: string; label: string; afterLabel: RegExp }[]> = {
+  KIDEL1: [{ after: "contact_number", tag: "recipient", label: "Email Id", afterLabel: /Contact\s*Number/i }],
+};
+
+export function insertPropertyRows(html: string, propertyCode?: string | null): string {
+  let out = html;
+  for (const { after, tag, label, afterLabel } of PROPERTY_EXTRA_ROWS[propertyCode ?? ""] ?? []) {
+    if (templateHasTag(out, tag)) continue;
+    const afterRow = new RegExp(
+      String.raw`<tr\b[^>]*>(?:(?!<tr\b)[\s\S])*?\{\{\s*${after}\s*\}\}[\s\S]*?<\/tr>((?:\s*${SPACER_ROW})?)`,
+      "i"
+    ).exec(out);
+    if (!afterRow) continue;
+    const spacer = afterRow[1] ?? "";
+    const rowOnly = afterRow[0].slice(0, afterRow[0].length - spacer.length);
+    const firstCell = /<td\b[^>]*>([\s\S]*?)<\/td>/i.exec(rowOnly)?.[1] ?? "";
+    const newRow =
+      rowOnly
+        .replace(/\s+data-booking-field="[^"]*"/i, "")
+        .replace(/^<tr\b/i, `<tr data-booking-field="${tag}"`)
+        .replace(new RegExp(String.raw`\{\{\s*${after}\s*\}\}`), `{{${tag}}}`)
+        .replace(firstCell, firstCell.replace(afterLabel, label)) + spacer;
+    const insertAt = afterRow.index + afterRow[0].length;
+    out = out.slice(0, insertAt) + newRow + out.slice(insertAt);
+  }
+  return out;
+}
+
+export function addBookingFieldRows(html: string, propertyCode?: string | null): string {
   if (!html) return html;
   // The "Rate Code Inclusions" row was saved with an empty value cell in
   // existing templates — point it at {{rate_inclusions}}.
   const withInclusions = templateHasTag(html, "rate_inclusions")
     ? html
     : html.replace(/(Rate Code Inclusions\s*<\/td>\s*<td[^>]*>)\s*(<\/td>)/i, "$1{{rate_inclusions}}$2");
-  return insertBookingRows(withInclusions);
+  return insertPropertyRows(insertBookingRows(withInclusions), propertyCode);
 }
