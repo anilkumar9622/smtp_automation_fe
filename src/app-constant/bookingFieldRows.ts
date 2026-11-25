@@ -118,6 +118,29 @@ export function insertPropertyRows(html: string, propertyCode?: string | null): 
   return out;
 }
 
+// Reservation Status is the first booking-detail row, above Guest Name (all
+// properties). Rows added above land after Room Type, so it's moved — with
+// its spacer row — just before the "Guest Name" row. The greeting ("Dear
+// {{guest_name}}") also has the tag, so only a single table row that also
+// carries the "Guest Name" label counts. A no-op once it's already above.
+// Keep in sync with moveReservationStatusFirst in the backend's
+// smtp.controller.ts.
+const singleRow = (tag: string) =>
+  String.raw`<tr\b[^>]*>(?:(?!<\/?tr\b)[\s\S])*?\{\{\s*${tag}\s*\}\}(?:(?!<\/?tr\b)[\s\S])*?<\/tr>`;
+
+export function moveReservationStatusFirst(html: string): string {
+  const findGuestRow = (s: string) =>
+    [...s.matchAll(new RegExp(singleRow("guest_name"), "gi"))].find((m) => /Guest\s*Name/i.test(m[0]));
+  const statusRow = new RegExp(`${singleRow("reservation_status")}(?:\\s*${SPACER_ROW})?`, "i").exec(html);
+  const guestRow = findGuestRow(html);
+  if (!statusRow || !guestRow || statusRow.index < (guestRow.index ?? 0)) return html;
+
+  const withoutStatus = html.slice(0, statusRow.index) + html.slice(statusRow.index + statusRow[0].length);
+  const guestAt = findGuestRow(withoutStatus)?.index;
+  if (guestAt === undefined) return html;
+  return withoutStatus.slice(0, guestAt) + statusRow[0].trim() + withoutStatus.slice(guestAt);
+}
+
 export function addBookingFieldRows(html: string, propertyCode?: string | null): string {
   if (!html) return html;
   // The "Rate Code Inclusions" row was saved with an empty value cell in
@@ -125,5 +148,5 @@ export function addBookingFieldRows(html: string, propertyCode?: string | null):
   const withInclusions = templateHasTag(html, "rate_inclusions")
     ? html
     : html.replace(/(Rate Code Inclusions\s*<\/td>\s*<td[^>]*>)\s*(<\/td>)/i, "$1{{rate_inclusions}}$2");
-  return insertPropertyRows(insertBookingRows(withInclusions), propertyCode);
+  return moveReservationStatusFirst(insertPropertyRows(insertBookingRows(withInclusions), propertyCode));
 }
