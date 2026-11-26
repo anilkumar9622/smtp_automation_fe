@@ -118,27 +118,45 @@ export function insertPropertyRows(html: string, propertyCode?: string | null): 
   return out;
 }
 
-// Reservation Status is the first booking-detail row, above Guest Name (all
-// properties). Rows added above land after Room Type, so it's moved — with
-// its spacer row — just before the "Guest Name" row. The greeting ("Dear
+// Reservation Status is the second booking-detail row, right after Guest
+// Name, with its value in bold (all properties). Rows added above land
+// after Room Type, so it's moved — with its spacer row — to just after the
+// "Guest Name" row (and that row's spacer). The greeting ("Dear
 // {{guest_name}}") also has the tag, so only a single table row that also
-// carries the "Guest Name" label counts. A no-op once it's already above.
-// Keep in sync with moveReservationStatusFirst in the backend's
+// carries the "Guest Name" label counts. A no-op once it's already in
+// place. Keep in sync with placeReservationStatus in the backend's
 // smtp.controller.ts.
 const singleRow = (tag: string) =>
   String.raw`<tr\b[^>]*>(?:(?!<\/?tr\b)[\s\S])*?\{\{\s*${tag}\s*\}\}(?:(?!<\/?tr\b)[\s\S])*?<\/tr>`;
 
-export function moveReservationStatusFirst(html: string): string {
+export function placeReservationStatus(html: string): string {
+  const statusRe = new RegExp(`${singleRow("reservation_status")}(?:\\s*${SPACER_ROW})?`, "i");
   const findGuestRow = (s: string) =>
-    [...s.matchAll(new RegExp(singleRow("guest_name"), "gi"))].find((m) => /Guest\s*Name/i.test(m[0]));
-  const statusRow = new RegExp(`${singleRow("reservation_status")}(?:\\s*${SPACER_ROW})?`, "i").exec(html);
-  const guestRow = findGuestRow(html);
-  if (!statusRow || !guestRow || statusRow.index < (guestRow.index ?? 0)) return html;
+    [...s.matchAll(new RegExp(`${singleRow("guest_name")}(?:\\s*${SPACER_ROW})?`, "gi"))].find((m) =>
+      /Guest\s*Name/i.test(m[0])
+    );
 
-  const withoutStatus = html.slice(0, statusRow.index) + html.slice(statusRow.index + statusRow[0].length);
-  const guestAt = findGuestRow(withoutStatus)?.index;
-  if (guestAt === undefined) return html;
-  return withoutStatus.slice(0, guestAt) + statusRow[0].trim() + withoutStatus.slice(guestAt);
+  let out = html;
+  // Bold value, unless it's already wrapped in <strong>/<b>.
+  const status = statusRe.exec(out);
+  if (!status) return html;
+  const boldRow = status[0].replace(
+    /(<(?:strong|b)\b[^>]*>\s*)?\{\{\s*reservation_status\s*\}\}/i,
+    (tag, open) => (open ? tag : `<strong>${tag}</strong>`)
+  );
+  out = out.slice(0, status.index) + boldRow + out.slice(status.index + status[0].length);
+
+  const guest = findGuestRow(out);
+  if (!guest || guest.index === undefined) return out;
+  const afterGuest = guest.index + guest[0].length;
+  const statusNow = statusRe.exec(out)!;
+  if (statusNow.index >= afterGuest && /^\s*$/.test(out.slice(afterGuest, statusNow.index))) return out; // already second
+
+  const withoutStatus = out.slice(0, statusNow.index) + out.slice(statusNow.index + statusNow[0].length);
+  const guestAgain = findGuestRow(withoutStatus);
+  if (!guestAgain || guestAgain.index === undefined) return out;
+  const insertAt = guestAgain.index + guestAgain[0].length;
+  return withoutStatus.slice(0, insertAt) + statusNow[0].trim() + withoutStatus.slice(insertAt);
 }
 
 export function addBookingFieldRows(html: string, propertyCode?: string | null): string {
@@ -148,5 +166,5 @@ export function addBookingFieldRows(html: string, propertyCode?: string | null):
   const withInclusions = templateHasTag(html, "rate_inclusions")
     ? html
     : html.replace(/(Rate Code Inclusions\s*<\/td>\s*<td[^>]*>)\s*(<\/td>)/i, "$1{{rate_inclusions}}$2");
-  return moveReservationStatusFirst(insertPropertyRows(insertBookingRows(withInclusions), propertyCode));
+  return placeReservationStatus(insertPropertyRows(insertBookingRows(withInclusions), propertyCode));
 }
